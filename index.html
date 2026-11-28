@@ -184,6 +184,7 @@ body{
 .ccard-vols{display:flex;gap:10px;font-size:12px;color:var(--muted);flex-wrap:wrap}
 .ccard-vols .acum{color:var(--acc);font-weight:700}
 .badge{font-family:'Barlow Condensed',sans-serif;font-size:11px;font-weight:700;padding:4px 9px;border-radius:6px;flex-shrink:0;align-self:center;letter-spacing:.3px}
+.ag.ind{border-color:#38BDF8}
 .aviso-dnl{margin:0 0 10px;padding:10px 12px;border:1px solid #38BDF8;background:rgba(56,189,248,.10);border-radius:12px;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
 .aviso-sin{margin:0 0 10px;padding:10px 12px;border:1px solid #F59E0B;background:rgba(245,158,11,.10);border-radius:12px}
 .aviso-sin .as-t{font-weight:800;font-size:13px;color:#FBBF24;margin-bottom:6px}
@@ -3337,8 +3338,10 @@ function renderActividadesDia(del){
     if(!by[a.conceptoId]){by[a.conceptoId]={nombre:a.concepto,partida:a.partida,items:[]};orden.push(a.conceptoId)}
     by[a.conceptoId].items.push(a);
   });
-  var gens=del.filter(function(a){return a.conceptoId===GENERAL_ID}).sort(ordenReg);
-  if(!orden.length&&!gens.length){
+  var gensAll=del.filter(function(a){return a.conceptoId===GENERAL_ID}).sort(ordenReg);
+  var gens=gensAll.filter(function(a){return !esIndirecto(a.oficio)});
+  var inds=gensAll.filter(function(a){return esIndirecto(a.oficio)});
+  if(!orden.length&&!gens.length&&!inds.length){
     list.innerHTML='<div class="cua-empty">Todavía no hay actividades este día.<br>Marca quién vino y toca “＋ Asignar actividad”.</div>';
     return;
   }
@@ -3372,6 +3375,17 @@ function renderActividadesDia(del){
       html+='<div class="act-row"><div class="act-name">'+esc(a.trabajador)+'<small>'+esc(a.oficio)+'</small></div>'
         +'<div class="act-j">'+filaJ(Number(a.jornales)||0)+'<small>jornal</small></div>'
         +'<button class="btn-asig-uno" onclick="asignarA(\''+a.pid+'\')">Asignar</button></div>';
+    });
+    html+='</div></div>';
+  }
+  if(inds.length){
+    var ci=(_actAbierta['__ind']===undefined)?true:!_actAbierta['__ind'];
+    html+='<div class="ag ind'+(ci?' cerrado':'')+'" id="ag-__ind"><div class="ag-head" onclick="togAct(\'__ind\')"><i class="chev">▾</i>'
+      +'<div class="ag-t">Indirectos de obra <small>(costo fijo; no se asigna a conceptos)</small></div>'
+      +'<div class="ag-n">'+inds.length+' pers.</div></div><div class="ag-body">';
+    inds.forEach(function(a){
+      html+='<div class="act-row"><div class="act-name">'+esc(a.trabajador)+'<small>'+esc(a.oficio)+'</small></div>'
+        +'<div class="act-j">'+filaJ(Number(a.jornales)||0)+'<small>jornal</small></div></div>';
     });
     html+='</div></div>';
   }
