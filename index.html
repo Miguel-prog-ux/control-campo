@@ -184,6 +184,7 @@ body{
 .ccard-vols{display:flex;gap:10px;font-size:12px;color:var(--muted);flex-wrap:wrap}
 .ccard-vols .acum{color:var(--acc);font-weight:700}
 .badge{font-family:'Barlow Condensed',sans-serif;font-size:11px;font-weight:700;padding:4px 9px;border-radius:6px;flex-shrink:0;align-self:center;letter-spacing:.3px}
+.aviso-dnl{margin:0 0 10px;padding:10px 12px;border:1px solid #38BDF8;background:rgba(56,189,248,.10);border-radius:12px;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
 .aviso-sin{margin:0 0 10px;padding:10px 12px;border:1px solid #F59E0B;background:rgba(245,158,11,.10);border-radius:12px}
 .aviso-sin .as-t{font-weight:800;font-size:13px;color:#FBBF24;margin-bottom:6px}
 .aviso-sin .as-c{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
@@ -789,8 +790,10 @@ input[type=file]{display:none}
         <span class="cua-date-lbl">Fecha</span>
         <input type="date" id="cua-fecha" class="cua-date-inp" onchange="renderCuadrillas()">
         <button class="btn-chip" onclick="irHoy()">Hoy</button>
+        <button class="btn-chip" onclick="abrirDNL()" title="Marcar lluvia, festivo u otro día sin trabajo">☔ Sin labores</button>
         <button class="btn-chip" id="cua-view-toggle" onclick="toggleCuaVista()">Historial</button>
       </div>
+      <div id="cua-dnl" class="aviso-dnl" style="display:none"></div>
 
       <!-- Vista del día -->
       <div id="cua-dia">
@@ -907,7 +910,7 @@ var S={
   conceptos:[],avances:{},dias:{},bitacora:[],
   filtro:'Todos',semana:'',pendingSync:false,
   empresa:'',logoDataUrl:null,
-  avances_ts:{},asistencia:[],personal:[],cuadrillas:[],borrados:{}
+  avances_ts:{},asistencia:[],personal:[],cuadrillas:[],borrados:{},diasNoLab:{}
 };
 var DB_KEY='campo_v3';
 
@@ -1003,7 +1006,7 @@ function save(){
       dias:S.dias,bitacora:S.bitacora,semana:S.semana,pendingSync:S.pendingSync,
       empresa:S.empresa,logoDataUrl:S.logoDataUrl,
       avances_ts:S.avances_ts,asistencia:S.asistencia,personal:S.personal,
-      cuadrillas:S.cuadrillas,borrados:S.borrados};
+      cuadrillas:S.cuadrillas,borrados:S.borrados,diasNoLab:S.diasNoLab};
     localStorage.setItem(DB_KEY,JSON.stringify(d));
   }catch(e){
     // Si falla por espacio, guardar sin fotos
@@ -1013,7 +1016,7 @@ function save(){
         dias:S.dias,semana:S.semana,pendingSync:S.pendingSync,
         empresa:S.empresa,logoDataUrl:S.logoDataUrl,
         avances_ts:S.avances_ts,asistencia:S.asistencia,personal:S.personal,
-        cuadrillas:S.cuadrillas,borrados:S.borrados,
+        cuadrillas:S.cuadrillas,borrados:S.borrados,diasNoLab:S.diasNoLab,
         bitacora:S.bitacora.map(function(b){return Object.assign({},b,{fotos:[]})})};
       localStorage.setItem(DB_KEY,JSON.stringify(d2));
     }catch(e2){}
@@ -1270,7 +1273,7 @@ function mergeRemoteIntoLocal(data){
     var localIds=S.bitacora.map(function(b){return b.id});
     var remotos=Array.isArray(data.bitacora)?data.bitacora:Object.values(data.bitacora);
     remotos.forEach(function(b){
-      if(b&&b.id&&localIds.indexOf(b.id)<0){
+      if(b&&b.id&&localIds.indexOf(b.id)<0&&!(S.borrados&&S.borrados[b.id])){
         // No importar fotos del remoto (pueden ser pesadas)
         S.bitacora.push(Object.assign({},b,{fotos:b.fotos||[]}));
         changed=true;
@@ -1278,6 +1281,7 @@ function mergeRemoteIntoLocal(data){
     });
   }
   if(mezclarCuadrillasYAsistencia(data))changed=true;
+  if(mezclarDNL(data.diasNoLab))changed=true;
   if(changed)save();
   return changed;
 }
@@ -1313,7 +1317,7 @@ function pushFirebase(cb){
     var diasC={};
     if(S.dias){Object.keys(S.dias).forEach(function(id){diasC[id]=(S.dias[id]||[]).length})}
    var data={obra:S.obra,timestamp:new Date().toISOString(),supervisor:S.supervisor,avances:S.avances,avances_ts:S.avances_ts||{},dias:diasC,bitacora:bitSinFotos,asistencia:S.asistencia||[],
-     personal:S.personal||[],cuadrillas:S.cuadrillas||[],borrados:S.borrados||{}};
+     personal:S.personal||[],cuadrillas:S.cuadrillas||[],borrados:S.borrados||{},diasNoLab:S.diasNoLab||{}};
     fetch(url,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
       .then(function(r){
         if(r.ok){
@@ -2061,6 +2065,11 @@ function cerrarLightbox(){
 
 // <MODELO>
 var GENERAL_ID='general';
+// Indirectos de obra: generan costo (salen en nómina) pero no trabajan en un concepto
+function esIndirecto(puesto){
+  var o=norm2(puesto||'');
+  return o.indexOf('residente')===0||o.indexOf('supervisor')===0||o.indexOf('superintendente')===0||o.indexOf('velador')===0;
+}
 var GENERAL_NOMBRE='Sin actividad asignada';
 
 function pad2(n){return String(n).padStart(2,'0')}
@@ -2096,6 +2105,7 @@ function sinActividadPorDia(antesDe){
   var m={};
   (S.asistencia||[]).forEach(function(a){
     if(a.conceptoId!==GENERAL_ID||!a.fecha)return;
+    if(esIndirecto(a.oficio))return;
     if(antesDe&&a.fecha>=antesDe)return;
     (m[a.fecha]=m[a.fecha]||{})[a.pid||a.trabajador]=1;
   });
@@ -2103,7 +2113,7 @@ function sinActividadPorDia(antesDe){
 }
 function sinActividadHoy(){
   var h=fechaHoyIso(),m={};
-  (S.asistencia||[]).forEach(function(a){if(a.conceptoId===GENERAL_ID&&a.fecha===h)m[a.pid||a.trabajador]=1});
+  (S.asistencia||[]).forEach(function(a){if(a.conceptoId===GENERAL_ID&&a.fecha===h&&!esIndirecto(a.oficio))m[a.pid||a.trabajador]=1});
   return Object.keys(m).length;
 }
 function actualizarAvisoSinActividad(){
@@ -2687,6 +2697,100 @@ function initCuadrillas(){
   if(!S.asistencia)S.asistencia=[];
   renderCuadrillas();
 }
+
+// ═══════════════════════════════════════════════════
+// DÍAS NO LABORABLES (lluvia, festivo, otro)
+// S.diasNoLab = {'YYYY-MM-DD': {motivo,paga,nota,ts} | {del:true,ts}}
+// ═══════════════════════════════════════════════════
+function dnlDe(iso){var d=(S.diasNoLab||{})[iso];return (d&&!d.del)?d:null}
+function mezclarDNL(remoto){
+  if(!remoto)return false;
+  if(!S.diasNoLab)S.diasNoLab={};
+  var ch=false;
+  Object.keys(remoto).forEach(function(k){
+    var r=remoto[k],l=S.diasNoLab[k];
+    if(!r)return;
+    if(!l||(r.ts||0)>(l.ts||0)){S.diasNoLab[k]=r;ch=true}
+  });
+  if(ch){
+    var vivos={};
+    Object.keys(S.diasNoLab).forEach(function(k){if(!S.diasNoLab[k].del)vivos['dnl-'+k]=1});
+    S.bitacora=S.bitacora.filter(function(b){return !(String(b.id).indexOf('dnl-')===0)||vivos[b.id]});
+  }
+  return ch;
+}
+function isoAes(iso){var p=iso.split('-');return p[2]+'/'+p[1]+'/'+p[0]}
+function dnlTexto(iso,d){
+  return 'Día no laborable: '+d.motivo+(d.paga?' (con pago)':' (sin pago)')+(d.nota?' — '+d.nota:'');
+}
+function abrirDNL(){
+  var f=fechaSel();
+  var ex=document.getElementById('dnl-modal');if(ex)ex.remove();
+  var m=document.createElement('div');
+  m.id='dnl-modal';
+  m.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center';
+  m.innerHTML='<div style="background:var(--card,#1E293B);color:var(--text,#F8FAFC);width:100%;max-width:480px;border-radius:16px 16px 0 0;padding:16px 16px 22px">'
+   +'<div style="font-weight:800;font-size:16px;margin-bottom:10px">Día no laborable</div>'
+   +'<label style="font-size:12px;opacity:.7">Motivo</label>'
+   +'<select id="dnl-mot" onchange="dnlMotivo()" style="width:100%;padding:10px;margin:4px 0 10px;border-radius:10px">'
+   +'<option>Lluvia</option><option>Festivo</option><option>Otro</option></select>'
+   +'<div style="display:flex;gap:8px;margin-bottom:10px">'
+   +'<div style="flex:1"><label style="font-size:12px;opacity:.7">Desde</label><input type="date" id="dnl-d" value="'+f+'" style="width:100%;padding:9px;border-radius:10px"></div>'
+   +'<div style="flex:1"><label style="font-size:12px;opacity:.7">Hasta</label><input type="date" id="dnl-h" value="'+f+'" style="width:100%;padding:9px;border-radius:10px"></div></div>'
+   +'<label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:14px"><input type="checkbox" id="dnl-paga" style="width:20px;height:20px"> Se paga el día</label>'
+   +'<input id="dnl-nota" placeholder="Nota (opcional)" style="width:100%;padding:10px;border-radius:10px;margin-bottom:12px">'
+   +'<div style="display:flex;gap:8px"><button class="btn-chip" style="flex:1;padding:12px" onclick="document.getElementById(\'dnl-modal\').remove()">Cancelar</button>'
+   +'<button class="btn-chip" style="flex:2;padding:12px;font-weight:800" onclick="dnlGuardar()">Guardar</button></div></div>';
+  document.body.appendChild(m);
+  dnlMotivo();
+}
+function dnlMotivo(){
+  var mot=document.getElementById('dnl-mot').value;
+  document.getElementById('dnl-paga').checked=(mot!=='Lluvia');
+}
+function dnlGuardar(){
+  var mot=document.getElementById('dnl-mot').value;
+  var d=document.getElementById('dnl-d').value,h=document.getElementById('dnl-h').value||d;
+  var paga=document.getElementById('dnl-paga').checked;
+  var nota=document.getElementById('dnl-nota').value.trim();
+  if(!d){toast('Elige la fecha');return}
+  if(h<d)h=d;
+  var a=new Date(d+'T12:00:00'),z=new Date(h+'T12:00:00'),n=0;
+  if((z-a)/86400000>45){toast('Máximo 45 días por captura');return}
+  if(!S.diasNoLab)S.diasNoLab={};
+  for(var t=new Date(a);t<=z;t.setDate(t.getDate()+1)){
+    var iso=t.getFullYear()+'-'+pad2(t.getMonth()+1)+'-'+pad2(t.getDate());
+    var reg={motivo:mot,paga:paga,nota:nota,ts:Date.now()};
+    S.diasNoLab[iso]=reg;
+    var bid='dnl-'+iso;
+    S.bitacora=S.bitacora.filter(function(b){return b.id!==bid});
+    S.bitacora.push({id:bid,tipo:'incidencia',texto:dnlTexto(iso,reg),fecha:isoAes(iso),hora:'',supervisor:S.supervisor,fotos:[]});
+    n++;
+  }
+  S.pendingSync=true;save();
+  document.getElementById('dnl-modal').remove();
+  renderCuadrillas();renderBitacora();actualizarPendiente();
+  toast('✓ '+n+(n===1?' día marcado':' días marcados'));
+  if(S.useFirebase)pushFirebase();
+}
+function dnlQuitar(iso){
+  if(!S.diasNoLab)S.diasNoLab={};
+  S.diasNoLab[iso]={del:true,ts:Date.now()};
+  var bid='dnl-'+iso;
+  marcarBorrado(bid);
+  S.bitacora=S.bitacora.filter(function(b){return b.id!==bid});
+  S.pendingSync=true;save();
+  renderCuadrillas();renderBitacora();actualizarPendiente();
+  toast('Día no laborable quitado');
+  if(S.useFirebase)pushFirebase();
+}
+function renderAvisoDNL(fecha){
+  var el=document.getElementById('cua-dnl');if(!el)return;
+  var d=dnlDe(fecha);
+  if(!d){el.style.display='none';el.innerHTML='';return}
+  el.style.display='flex';
+  el.innerHTML='<span>'+(d.motivo==='Lluvia'?'☔ ':'📅 ')+'<b>Día no laborable</b> · '+esc(d.motivo)+(d.paga?' · con pago':' · sin pago')+(d.nota?' · '+esc(d.nota):'')+'</span><button class="link" onclick="dnlQuitar(\''+fecha+'\')">Quitar</button>';
+}
 function irHoy(){document.getElementById('cua-fecha').value=fechaHoyIso();renderCuadrillas()}
 function toggleCuaVista(){_cuaVerTodo=!_cuaVerTodo;renderCuadrillas()}
 
@@ -2711,6 +2815,7 @@ function renderCuadrillas(){
   setText('ck-jornales',redondear(jor,2).toFixed(1));
   setText('ck-conceptos',Object.keys(acts).length);
   if(hist){renderHistorialTodo();return}
+  renderAvisoDNL(fecha);
   renderPersonalDia(fecha);
   renderActividadesDia(del);
   actualizarBtnContinuar();
@@ -2840,14 +2945,14 @@ function renderPersonalDia(fecha){
     return '<div class="pc'+(_pAbierto[p.id]?' open':'')+'" id="pc-'+p.id+'">'
       +'<div class="pc-row" onclick="togPres(\''+p.id+'\')"><div class="pres-ic">✓</div>'
       +'<div class="pc-b"><div class="pc-name">'+esc(p.nombre)+'</div>'
-      +'<div class="pc-meta'+(reales?'':' warn')+'">'+esc(p.puesto||'Otro')+' · '
-      +(reales?(reales+(reales===1?' actividad':' actividades')):'sin actividad')+he+'</div></div>'
+      +'<div class="pc-meta'+((reales||esIndirecto(p.puesto))?'':' warn')+'">'+esc(p.puesto||'Otro')+' · '
+      +(reales?(reales+(reales===1?' actividad':' actividades')):(esIndirecto(p.puesto)?'indirecto de obra':'sin actividad'))+he+'</div></div>'
       +'<button class="jchip'+(pm.jd<1?' medio':'')+'" onclick="event.stopPropagation();alternarJornada(\''+p.id+'\')" title="Toca para cambiar entre 1 y ½ jornal">'
       +(pm.jd===0.5?'½':String(pm.jd))+'</button><i class="chev">▾</i></div>'
       +'<div class="pc-det"><div class="he"><span class="he-lbl">Horas extra</span><div class="stepper">'
       +'<button onclick="cambiarHE(\''+p.id+'\',-1)">−</button><span>'+pm.hd+' h</span>'
       +'<button onclick="cambiarHE(\''+p.id+'\',1)">+</button></div></div>'
-      +'<button class="btn-asig-uno" onclick="asignarA(\''+p.id+'\')">'+(reales?'＋ Otra actividad':'＋ Asignar actividad')+'</button>'
+      +((reales||!esIndirecto(p.puesto))?'<button class="btn-asig-uno" onclick="asignarA(\''+p.id+'\')">'+(reales?'＋ Otra actividad':'＋ Asignar actividad')+'</button>':'')
       +'<button class="btn-quitar" onclick="quitarPresente(\''+p.id+'\')">Quitar del día</button></div></div>';
   });
   document.getElementById('cua-presentes').innerHTML=html||
