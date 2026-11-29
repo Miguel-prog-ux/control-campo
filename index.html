@@ -801,7 +801,7 @@ input[type=file]{display:none}
         <div class="blk blk-fold" id="blk-quien">
           <div class="blk-head">
             <span class="blk-title" onclick="plegarBlk('quien')"><i class="chev">▾</i>Quién vino <em class="blk-res" id="res-quien"></em></span>
-            <button class="link" onclick="marcarTodos()">Marcar a todos</button>
+            <span style="display:flex;gap:14px;align-items:center"><button class="link" id="btn-quitartodos" onclick="quitarTodosDelDia()" style="display:none;color:#F87171">Quitar a todos</button><button class="link" onclick="marcarTodos()">Marcar a todos</button></span>
           </div>
           <div class="blk-body">
           <div class="blk-sub">Cada persona cuenta 1 jornal por día, sin importar en cuántas actividades trabaje.</div>
@@ -2765,7 +2765,7 @@ function dnlGuardar(){
     S.diasNoLab[iso]=reg;
     var bid='dnl-'+iso;
     S.bitacora=S.bitacora.filter(function(b){return b.id!==bid});
-    S.bitacora.push({id:bid,tipo:'incidencia',texto:dnlTexto(iso,reg),fecha:isoAes(iso),hora:'',supervisor:S.supervisor,fotos:[]});
+    S.bitacora.push({id:bid,tipo:'incidencia',texto:dnlTexto(iso,reg),concepto:'Día no laborable — '+mot,nota:(paga?'Con pago':'Sin pago')+(nota?' · '+nota:''),fecha:isoAes(iso),hora:'',supervisor:S.supervisor,fotos:[]});
     n++;
   }
   S.pendingSync=true;save();
@@ -2933,6 +2933,7 @@ function renderPersonalDia(fecha){
 
   // Presentes (filas compactas, se abren al tocar). Con más de 10 se ven plegados.
   _nPres=pres.length;
+  var bqt=document.getElementById('btn-quitartodos');if(bqt)bqt.style.display=pres.length?'':'none';
   var presAb=filtrando||presAbierta(pres.length);
   document.getElementById('cua-presentes').style.display=presAb?'':'none';
   document.getElementById('chev-pres').style.transform=presAb?'':'rotate(-90deg)';
@@ -3056,6 +3057,18 @@ function marcarTodos(){
   var f=fechaSel();
   (S.personal||[]).filter(function(p){return !p.baja}).forEach(function(p){marcarPresente(p.id,f)});
   guardarCambiosAsistencia();renderCuadrillas();
+}
+function quitarTodosDelDia(){
+  var f=fechaSel();
+  var regs=(S.asistencia||[]).filter(function(a){return a.fecha===f});
+  if(!regs.length){toast('No hay nadie registrado este día');return}
+  var pids={};regs.forEach(function(a){pids[a.pid||a.trabajador]=1});
+  var nP=Object.keys(pids).length;
+  var nAct=regs.filter(function(a){return a.conceptoId!==GENERAL_ID}).length;
+  if(!confirm('¿Quitar a las '+nP+' personas del '+fmtFechaCorta(f)+'? Se borran también '+nAct+' actividad(es) de ese día. No se puede deshacer.'))return;
+  regs.forEach(borrarReg);
+  guardarCambiosAsistencia();renderCuadrillas();
+  toast('✓ Día vaciado');
 }
 function quitarPresente(pid){
   var f=fechaSel(),p=personaPorId(pid);
