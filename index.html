@@ -2067,6 +2067,11 @@ function cerrarLightbox(){
 // <MODELO>
 var GENERAL_ID='general';
 // Indirectos de obra: generan costo (salen en nómina) pero no trabajan en un concepto
+function esIndirectoReg(a){
+  if(esIndirecto(a.oficio))return true;
+  var p=a.pid?personaPorId(a.pid):null;
+  return p?esIndirecto(p.puesto):false;
+}
 function esIndirecto(puesto){
   var o=norm2(puesto||'');
   return o.indexOf('residente')===0||o.indexOf('supervisor')===0||o.indexOf('superintendente')===0||o.indexOf('velador')===0;
@@ -2106,7 +2111,7 @@ function sinActividadPorDia(antesDe){
   var m={};
   (S.asistencia||[]).forEach(function(a){
     if(a.conceptoId!==GENERAL_ID||!a.fecha)return;
-    if(esIndirecto(a.oficio))return;
+    if(esIndirectoReg(a))return;
     if(antesDe&&a.fecha>=antesDe)return;
     (m[a.fecha]=m[a.fecha]||{})[a.pid||a.trabajador]=1;
   });
@@ -2114,7 +2119,7 @@ function sinActividadPorDia(antesDe){
 }
 function sinActividadHoy(){
   var h=fechaHoyIso(),m={};
-  (S.asistencia||[]).forEach(function(a){if(a.conceptoId===GENERAL_ID&&a.fecha===h&&!esIndirecto(a.oficio))m[a.pid||a.trabajador]=1});
+  (S.asistencia||[]).forEach(function(a){if(a.conceptoId===GENERAL_ID&&a.fecha===h&&!esIndirectoReg(a))m[a.pid||a.trabajador]=1});
   return Object.keys(m).length;
 }
 function actualizarAvisoSinActividad(){
@@ -2162,6 +2167,7 @@ function _pendLista(f){
   var m={};
   (S.asistencia||[]).forEach(function(a){
     if(a.conceptoId!==GENERAL_ID||a.fecha!==f)return;
+    if(esIndirectoReg(a))return;
     var pid=a.pid;
     if(!pid){var pp=(S.personal||[]).filter(function(q){return norm2(q.nombre)===norm2(a.trabajador)})[0];if(pp)pid=pp.id}
     var k=pid||a.trabajador;
@@ -3352,8 +3358,8 @@ function renderActividadesDia(del){
     by[a.conceptoId].items.push(a);
   });
   var gensAll=del.filter(function(a){return a.conceptoId===GENERAL_ID}).sort(ordenReg);
-  var gens=gensAll.filter(function(a){return !esIndirecto(a.oficio)});
-  var inds=gensAll.filter(function(a){return esIndirecto(a.oficio)});
+  var gens=gensAll.filter(function(a){return !esIndirectoReg(a)});
+  var inds=gensAll.filter(function(a){return esIndirectoReg(a)});
   if(!orden.length&&!gens.length&&!inds.length){
     list.innerHTML='<div class="cua-empty">Todavía no hay actividades este día.<br>Marca quién vino y toca “＋ Asignar actividad”.</div>';
     return;
