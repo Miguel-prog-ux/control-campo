@@ -1316,6 +1316,7 @@ function pushFirebase(cb){
       return Object.assign({},b,{fotos:fotosOk});
     });
     var diasC={};
+    podarDias();
     if(S.dias){Object.keys(S.dias).forEach(function(id){diasC[id]=(S.dias[id]||[]).length})}
    var data={obra:S.obra,timestamp:new Date().toISOString(),supervisor:S.supervisor,avances:S.avances,avances_ts:S.avances_ts||{},dias:diasC,bitacora:bitSinFotos,asistencia:S.asistencia||[],
      personal:S.personal||[],cuadrillas:S.cuadrillas||[],borrados:S.borrados||{},diasNoLab:S.diasNoLab||{}};
@@ -2349,6 +2350,28 @@ function sumarDia(conceptoId,fecha){
   var f=fechaIsoADisplay(fecha);
   if(S.dias[conceptoId].indexOf(f)<0)S.dias[conceptoId].push(f);
 }
+// Quita de la lista de días de cada concepto las fechas donde ya no hay nadie asignado ni avance capturado
+function podarDias(){
+  if(!S.dias)return false;
+  if(!(S.asistencia||[]).length&&!(S.bitacora||[]).length)return false;
+  var vivos={};
+  (S.asistencia||[]).forEach(function(a){
+    if(!a.conceptoId||a.conceptoId===GENERAL_ID||!a.fecha)return;
+    vivos[a.conceptoId+'|'+fechaIsoADisplay(a.fecha)]=1;
+  });
+  (S.bitacora||[]).forEach(function(b){
+    if(b.tipo!=='avance'||!b.conceptoId||!b.fecha)return;
+    if(!(b.vol>0))return;
+    vivos[b.conceptoId+'|'+b.fecha]=1;
+  });
+  var cambio=false;
+  Object.keys(S.dias).forEach(function(cid){
+    var l=S.dias[cid]||[];
+    var n=l.filter(function(d){return vivos[cid+'|'+d]});
+    if(n.length!==l.length){S.dias[cid]=n;cambio=true}
+  });
+  return cambio;
+}
 
 // Recalcula los registros de UNA persona en UNA fecha para que sumen exactamente jd
 function reconstruirDia(pid,fecha){
@@ -2539,6 +2562,7 @@ function setText(id,t){var el=document.getElementById(id);if(el)el.textContent=t
 function fechaSel(){var el=document.getElementById('cua-fecha');return (el&&el.value)||fechaHoyIso()}
 
 function guardarCambiosAsistencia(){
+  podarDias();
   S.pendingSync=true;save();actualizarPendiente();
   if(!S.useFirebase)return;
   clearTimeout(_pushT);
@@ -2764,6 +2788,19 @@ function dnlGuardar(){
   if(h<d)h=d;
   var a=new Date(d+'T12:00:00'),z=new Date(h+'T12:00:00'),n=0;
   if((z-a)/86400000>45){toast('Máximo 45 días por captura');return}
+  // Si el día no se paga y ya hay gente marcada, avisar y ofrecer quitar su asistencia
+  var regsX=[],quitarX=false;
+  if(!paga){
+    var fechasX={};
+    for(var t0=new Date(a);t0<=z;t0.setDate(t0.getDate()+1)){fechasX[t0.getFullYear()+'-'+pad2(t0.getMonth()+1)+'-'+pad2(t0.getDate())]=1}
+    regsX=(S.asistencia||[]).filter(function(x){return fechasX[x.fecha]});
+    if(regsX.length){
+      var pidsX={},fecX={};
+      regsX.forEach(function(x){pidsX[x.fecha+'|'+(x.pid||x.trabajador)]=1;fecX[x.fecha]=1});
+      var nPX=Object.keys(pidsX).length,nFX=Object.keys(fecX).length;
+      quitarX=confirm('Ese día no se paga, pero ya hay asistencia marcada ('+nPX+(nPX===1?' persona':' personas')+(nFX>1?' en '+nFX+' fechas':'')+').\n\nAceptar = quitar esa asistencia y sus actividades (si no trabajaron).\nCancelar = dejarla; se seguirá pagando como día trabajado.');
+    }
+  }
   if(!S.diasNoLab)S.diasNoLab={};
   for(var t=new Date(a);t<=z;t.setDate(t.getDate()+1)){
     var iso=t.getFullYear()+'-'+pad2(t.getMonth()+1)+'-'+pad2(t.getDate());
@@ -2774,6 +2811,7 @@ function dnlGuardar(){
     S.bitacora.push({id:bid,tipo:'incidencia',texto:dnlTexto(iso,reg),concepto:'Día no laborable — '+mot,nota:(paga?'Con pago':'Sin pago')+(nota?' · '+nota:''),fecha:isoAes(iso),hora:'',supervisor:S.supervisor,fotos:[]});
     n++;
   }
+  if(quitarX){regsX.forEach(borrarReg);podarDias()}
   S.pendingSync=true;save();
   document.getElementById('dnl-modal').remove();
   renderCuadrillas();renderBitacora();actualizarPendiente();
