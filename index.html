@@ -1188,7 +1188,27 @@ function mostrarApp(){
   });
 }
 
+// Semana de la obra calculada con las fechas de inicio/termino y la fecha de hoy (lunes a domingo, igual que Excel)
+function semanaAuto(){
+  function d(t){var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(t||'');return m?new Date(+m[1],+m[2]-1,+m[3]):null}
+  var ini=d(S.obraIni),fin=d(S.obraFin);
+  if(!ini)return 0;
+  var h=new Date();h=new Date(h.getFullYear(),h.getMonth(),h.getDate());
+  var lun=new Date(ini.getFullYear(),ini.getMonth(),ini.getDate()-((ini.getDay()+6)%7));
+  var sem=Math.floor(Math.round((h-lun)/86400000)/7)+1;
+  if(fin&&fin>=ini){
+    var lunFin=new Date(fin.getFullYear(),fin.getMonth(),fin.getDate()-((fin.getDay()+6)%7));
+    var nSem=Math.floor(Math.round((lunFin-lun)/86400000)/7)+1;
+    if(sem>nSem)sem=nSem;
+  }
+  if(sem<1)sem=1;
+  return sem;
+}
+document.addEventListener('visibilitychange',function(){
+  if(document.visibilityState==='visible'&&S.semana){var a=semanaAuto();if(a)mostrarSemana(a)}
+});
 function mostrarSemana(sem){
+  var auto=semanaAuto();if(auto)sem=auto;
   S.semana=String(sem);
   var el=document.getElementById('lbl-semana');
   el.textContent='SEM '+S.semana;el.style.display='inline';
