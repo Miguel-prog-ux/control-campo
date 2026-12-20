@@ -261,6 +261,7 @@ body{
 /* Corrección */
 .corr-panel{border-top:2px solid var(--warn-line);padding:12px;background:var(--warn-bg);display:none;margin-top:6px;border-radius:var(--r-sm)}
 .corr-panel.open{display:block}
+.inp-panel.modo-corr>:not(.corr-panel){display:none!important}
 .corr-title{font-family:'Barlow Condensed',sans-serif;font-size:12px;font-weight:700;color:var(--warn-tx);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
 .btn-corr-open{
   background:transparent;border:1.5px solid var(--line);border-radius:var(--r-sm);
@@ -1576,6 +1577,7 @@ function toggleCard(id){
   var open=panel.classList.contains('open');
   document.querySelectorAll('.inp-panel').forEach(function(p){p.classList.remove('open')});
   document.querySelectorAll('.corr-panel').forEach(function(p){p.classList.remove('open')});
+  document.querySelectorAll('.inp-panel.modo-corr').forEach(function(p){p.classList.remove('modo-corr')});
   if(!open){
     panel.classList.add('open');
     refrescarQuien();
@@ -1596,7 +1598,13 @@ function toggleCard(id){
 }
 
 function toggleCorr(id){
-  document.getElementById('corr-'+id).classList.toggle('open');
+  var cp=document.getElementById('corr-'+id),pn=document.getElementById('panel-'+id);
+  var abrir=!cp.classList.contains('open');
+  cp.classList.toggle('open',abrir);
+  // Al corregir, se oculta la captura del dia para no confundir los dos cuadros
+  if(pn){
+    pn.classList.toggle('modo-corr',abrir);
+  }
 }
 
 // ═══════════════════════════════════════════════════
