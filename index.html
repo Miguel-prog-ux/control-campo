@@ -2792,7 +2792,7 @@ function abrirDNL(){
    +'<div style="font-weight:800;font-size:16px;margin-bottom:10px">Día no laborable</div>'
    +'<label style="font-size:12px;opacity:.7">Motivo</label>'
    +'<select id="dnl-mot" onchange="dnlMotivo()" style="width:100%;padding:10px;margin:4px 0 10px;border-radius:10px">'
-   +'<option>Lluvia</option><option>Festivo</option><option>Otro</option></select>'
+   +'<option>Lluvia</option><option>Festivo</option><option>Descanso (domingo)</option><option>Otro</option></select>'
    +'<div style="display:flex;gap:8px;margin-bottom:10px">'
    +'<div style="flex:1"><label style="font-size:12px;opacity:.7">Desde</label><input type="date" id="dnl-d" value="'+f+'" style="width:100%;padding:9px;border-radius:10px"></div>'
    +'<div style="flex:1"><label style="font-size:12px;opacity:.7">Hasta</label><input type="date" id="dnl-h" value="'+f+'" style="width:100%;padding:9px;border-radius:10px"></div></div>'
@@ -2808,8 +2808,8 @@ function abrirDNL(){
 }
 function dnlMotivo(){
   var mot=document.getElementById('dnl-mot').value;
-  document.getElementById('dnl-paga').checked=(mot!=='Lluvia');
-  document.getElementById('dnl-mult').value=(mot==='Festivo')?'3':'1';
+  document.getElementById('dnl-paga').checked=(mot!=='Lluvia'&&mot!=='Descanso (domingo)');
+  document.getElementById('dnl-mult').value=(mot==='Festivo')?'3':(mot==='Descanso (domingo)'?'2':'1');
   dnlToggleMult();
 }
 function dnlToggleMult(){
