@@ -199,6 +199,7 @@ body{
 .prog-fill{height:100%;border-radius:4px;background:var(--prog);transition:width .4s}
 .prog-fill.done{background:var(--done)}.prog-fill.over{background:var(--late)}
 .prog-nums{display:flex;justify-content:space-between;margin-top:4px}
+.exc-tag{margin-top:6px;padding:5px 9px;border-radius:6px;background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn-tx);font-size:12px;font-weight:700}
 .prog-pct{font-family:'Roboto Mono',monospace;font-size:12px;font-weight:600;color:var(--acc)}
 .prog-rest{font-family:'Roboto Mono',monospace;font-size:12px;color:var(--muted)}
 
@@ -1477,6 +1478,7 @@ function crearCard(c){
   else if(pct>0){badge='En progreso';bClass='b-prog';iconClass='prog';fillClass=''}
   else{badge='Sin iniciar';bClass='b-none';iconClass='';fillClass=''}
   var diasC=(S.dias&&S.dias[c.id])?(S.dias[c.id].length):0;
+  var excV=(c.contratado>0&&acum>c.contratado+0.0001)?(acum-c.contratado):0;
   var div=document.createElement('div');
   div.className='ccard';div.id='card-'+c.id;
   div.innerHTML=
@@ -1495,6 +1497,7 @@ function crearCard(c){
     +'<div class="prog-wrap">'
       +'<div class="prog-rail"><div class="prog-fill '+fillClass+'" style="width:'+pct+'%"></div></div>'
       +'<div class="prog-nums"><span class="prog-pct">'+pct+'%</span><span class="prog-rest">Falta: '+resto.toFixed(1)+' '+c.unidad+'</span></div>'
+      +(excV>0?'<div class="exc-tag">⚠ +'+excV.toFixed(2)+' '+esc(c.unidad)+' sobre lo contratado — verificar y acordar con el cliente</div>':'')
     +'</div>'
     +'<div class="inp-panel" id="panel-'+c.id+'">'
       +'<div class="inp-title">Captura de avance — hoy</div>'
@@ -1892,6 +1895,10 @@ function corregirAvance(id){
   if(isNaN(val)||val<0){toast('Ingresa el volumen correcto (0 para resetear)');return}
   var c=S.conceptos.find(function(x){return x.id===id});
   var anterior=S.avances[id]||0;
+  if(c&&c.contratado>0&&val>c.contratado){
+    var excC=(val-c.contratado).toFixed(2);
+    if(!confirm('⚠ El acumulado ('+val+' '+c.unidad+') supera lo contratado ('+c.contratado+' '+c.unidad+') en '+excC+' '+c.unidad+'.\n\nEse excedente queda registrado como mayor al contrato (para ajuste, cobro o negociación).\n\n¿Guardar de todas formas?'))return;
+  }
   S.avances[id]=val;
 if(!S.avances_ts)S.avances_ts={};
 S.avances_ts[id]=Date.now();
