@@ -2780,7 +2780,7 @@ function mezclarDNL(remoto){
 }
 function isoAes(iso){var p=iso.split('-');return p[2]+'/'+p[1]+'/'+p[0]}
 function dnlTexto(iso,d){
-  return 'Día no laborable: '+d.motivo+(d.paga?' (con pago'+((d.mult||1)>1?'; si se trabaja: '+d.mult+' jornales':'')+')':' (sin pago)')+(d.nota?' — '+d.nota:'');
+  return 'Día no laborable: '+d.motivo+(d.paga?' (con pago':' (sin pago')+((d.mult||1)>1?'; si se trabaja: '+d.mult+' jornales':'')+')'+(d.nota?' — '+d.nota:'');
 }
 function abrirDNL(){
   var f=fechaSel();
@@ -2814,13 +2814,13 @@ function dnlMotivo(){
 }
 function dnlToggleMult(){
   var b=document.getElementById('dnl-mult-box');
-  if(b)b.style.display=document.getElementById('dnl-paga').checked?'':'none';
+  if(b)b.style.display='';
 }
 function dnlGuardar(){
   var mot=document.getElementById('dnl-mot').value;
   var d=document.getElementById('dnl-d').value,h=document.getElementById('dnl-h').value||d;
   var paga=document.getElementById('dnl-paga').checked;
-  var mult=paga?(parseInt(document.getElementById('dnl-mult').value,10)||1):1;
+  var mult=parseInt(document.getElementById('dnl-mult').value,10)||1;
   var nota=document.getElementById('dnl-nota').value.trim();
   if(!d){toast('Elige la fecha');return}
   if(h<d)h=d;
@@ -2828,7 +2828,7 @@ function dnlGuardar(){
   if((z-a)/86400000>45){toast('Máximo 45 días por captura');return}
   // Si el día no se paga y ya hay gente marcada, avisar y ofrecer quitar su asistencia
   var regsX=[],quitarX=false;
-  if(!paga){
+  if(!paga&&mult===1){
     var fechasX={};
     for(var t0=new Date(a);t0<=z;t0.setDate(t0.getDate()+1)){fechasX[t0.getFullYear()+'-'+pad2(t0.getMonth()+1)+'-'+pad2(t0.getDate())]=1}
     regsX=(S.asistencia||[]).filter(function(x){return fechasX[x.fecha]});
@@ -2846,7 +2846,7 @@ function dnlGuardar(){
     S.diasNoLab[iso]=reg;
     var bid='dnl-'+iso;
     S.bitacora=S.bitacora.filter(function(b){return b.id!==bid});
-    S.bitacora.push({id:bid,tipo:'incidencia',texto:dnlTexto(iso,reg),concepto:'Día no laborable — '+mot,nota:(paga?'Con pago':'Sin pago')+(paga&&mult>1?' · si se trabaja: '+mult+' jornales':'')+(nota?' · '+nota:''),fecha:isoAes(iso),hora:'',supervisor:S.supervisor,fotos:[]});
+    S.bitacora.push({id:bid,tipo:'incidencia',texto:dnlTexto(iso,reg),concepto:'Día no laborable — '+mot,nota:(paga?'Con pago':'Sin pago')+(mult>1?' · si se trabaja: '+mult+' jornales':'')+(nota?' · '+nota:''),fecha:isoAes(iso),hora:'',supervisor:S.supervisor,fotos:[]});
     n++;
   }
   if(quitarX){regsX.forEach(borrarReg);podarDias()}
