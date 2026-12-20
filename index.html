@@ -2772,7 +2772,7 @@ function mezclarDNL(remoto){
 }
 function isoAes(iso){var p=iso.split('-');return p[2]+'/'+p[1]+'/'+p[0]}
 function dnlTexto(iso,d){
-  return 'Día no laborable: '+d.motivo+(d.paga?' (con pago)':' (sin pago)')+(d.nota?' — '+d.nota:'');
+  return 'Día no laborable: '+d.motivo+(d.paga?' (con pago'+((d.mult||1)>1?'; si se trabaja: '+d.mult+' jornales':'')+')':' (sin pago)')+(d.nota?' — '+d.nota:'');
 }
 function abrirDNL(){
   var f=fechaSel();
@@ -2788,7 +2788,10 @@ function abrirDNL(){
    +'<div style="display:flex;gap:8px;margin-bottom:10px">'
    +'<div style="flex:1"><label style="font-size:12px;opacity:.7">Desde</label><input type="date" id="dnl-d" value="'+f+'" style="width:100%;padding:9px;border-radius:10px"></div>'
    +'<div style="flex:1"><label style="font-size:12px;opacity:.7">Hasta</label><input type="date" id="dnl-h" value="'+f+'" style="width:100%;padding:9px;border-radius:10px"></div></div>'
-   +'<label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:14px"><input type="checkbox" id="dnl-paga" style="width:20px;height:20px"> Se paga el día</label>'
+   +'<label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:14px"><input type="checkbox" id="dnl-paga" onchange="dnlToggleMult()" style="width:20px;height:20px"> Se paga el día</label>'
+   +'<div id="dnl-mult-box" style="margin-bottom:10px"><label style="font-size:12px;opacity:.7">Si alguien trabaja ese día, se le paga</label>'
+   +'<select id="dnl-mult" style="width:100%;padding:10px;margin-top:4px;border-radius:10px">'
+   +'<option value="1">Normal (1 jornal)</option><option value="2">Doble (2 jornales)</option><option value="3">Triple (3 jornales, criterio LFT)</option></select></div>'
    +'<input id="dnl-nota" placeholder="Nota (opcional)" style="width:100%;padding:10px;border-radius:10px;margin-bottom:12px">'
    +'<div style="display:flex;gap:8px"><button class="btn-chip" style="flex:1;padding:12px" onclick="document.getElementById(\'dnl-modal\').remove()">Cancelar</button>'
    +'<button class="btn-chip" style="flex:2;padding:12px;font-weight:800" onclick="dnlGuardar()">Guardar</button></div></div>';
@@ -2798,11 +2801,18 @@ function abrirDNL(){
 function dnlMotivo(){
   var mot=document.getElementById('dnl-mot').value;
   document.getElementById('dnl-paga').checked=(mot!=='Lluvia');
+  document.getElementById('dnl-mult').value=(mot==='Festivo')?'3':'1';
+  dnlToggleMult();
+}
+function dnlToggleMult(){
+  var b=document.getElementById('dnl-mult-box');
+  if(b)b.style.display=document.getElementById('dnl-paga').checked?'':'none';
 }
 function dnlGuardar(){
   var mot=document.getElementById('dnl-mot').value;
   var d=document.getElementById('dnl-d').value,h=document.getElementById('dnl-h').value||d;
   var paga=document.getElementById('dnl-paga').checked;
+  var mult=paga?(parseInt(document.getElementById('dnl-mult').value,10)||1):1;
   var nota=document.getElementById('dnl-nota').value.trim();
   if(!d){toast('Elige la fecha');return}
   if(h<d)h=d;
@@ -2824,11 +2834,11 @@ function dnlGuardar(){
   if(!S.diasNoLab)S.diasNoLab={};
   for(var t=new Date(a);t<=z;t.setDate(t.getDate()+1)){
     var iso=t.getFullYear()+'-'+pad2(t.getMonth()+1)+'-'+pad2(t.getDate());
-    var reg={motivo:mot,paga:paga,nota:nota,ts:Date.now()};
+    var reg={motivo:mot,paga:paga,mult:mult,nota:nota,ts:Date.now()};
     S.diasNoLab[iso]=reg;
     var bid='dnl-'+iso;
     S.bitacora=S.bitacora.filter(function(b){return b.id!==bid});
-    S.bitacora.push({id:bid,tipo:'incidencia',texto:dnlTexto(iso,reg),concepto:'Día no laborable — '+mot,nota:(paga?'Con pago':'Sin pago')+(nota?' · '+nota:''),fecha:isoAes(iso),hora:'',supervisor:S.supervisor,fotos:[]});
+    S.bitacora.push({id:bid,tipo:'incidencia',texto:dnlTexto(iso,reg),concepto:'Día no laborable — '+mot,nota:(paga?'Con pago':'Sin pago')+(paga&&mult>1?' · si se trabaja: '+mult+' jornales':'')+(nota?' · '+nota:''),fecha:isoAes(iso),hora:'',supervisor:S.supervisor,fotos:[]});
     n++;
   }
   if(quitarX){regsX.forEach(borrarReg);podarDias()}
